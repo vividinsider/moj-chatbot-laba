@@ -1,5 +1,7 @@
 // Połączenie z bazą Supabase. Używa klucza secret, więc wolno go
 // importować wyłącznie w kodzie serwera (route.ts, strony serwerowe).
+// Korzystają z niego tylko tabele wspólne: baza wiedzy i briefings.
+// Rozmowy, wiadomości, profile i misje czytamy klientem zalogowanej osoby (lib/auth.ts).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 if (typeof window !== "undefined") {

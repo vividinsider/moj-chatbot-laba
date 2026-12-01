@@ -202,6 +202,53 @@ export async function getWikipediaSummary(title: string) {
   }
 }
 
+function decodeXml(text: string) {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return text
+    .replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, "$1")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+      if (!code.startsWith("#")) return named[code.toLowerCase()] ?? match;
+      const value = /^#x/i.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : match;
+    })
+    .trim();
+}
+
+// Trzy najnowsze wiadomości z ostatnich 7 dni z kanału RSS Google News (bez klucza).
+export async function getNews(topic: string, count = 3) {
+  const zrodlo = "Google News RSS";
+  try {
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${topic} when:7d`)}&hl=pl&gl=PL&ceid=PL:pl`;
+    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const xml = await response.text();
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const wiadomosci = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)]
+      .map(([, item]) => {
+        const field = (name: string) => decodeXml(item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1] ?? "");
+        const serwis = field("source");
+        const pelny = field("title");
+        const koncowka = ` - ${serwis}`;
+        return {
+          tytul: serwis && pelny.endsWith(koncowka) ? pelny.slice(0, -koncowka.length) : pelny,
+          serwis: serwis || "nieznany serwis",
+          czas: Date.parse(field("pubDate")),
+          link: field("link"),
+        };
+      })
+      .filter((news) => news.tytul && news.link.startsWith("https://") && news.czas >= weekAgo)
+      .sort((a, b) => b.czas - a.czas)
+      .slice(0, count)
+      .map(({ czas, ...news }) => ({ ...news, data: new Date(czas).toISOString() }));
+    if (!wiadomosci.length) {
+      return { ok: false as const, zrodlo, blad: `Brak wiadomości z ostatnich 7 dni na temat „${topic}”.` };
+    }
+    return { ok: true as const, zrodlo, pobrano: now(), wiadomosci };
+  } catch (error) {
+    return { ok: false as const, zrodlo, blad: errorMessage(error) };
+  }
+}
+
 function offsetMinutes(timeZone: string, date: Date) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" }).formatToParts(date);
   const value = parts.find((part) => part.type === "timeZoneName")?.value ?? "GMT";

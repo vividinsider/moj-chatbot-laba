@@ -259,6 +259,9 @@ export default function Chat({ viewer, initialConversationId, initialMessages }:
           <Link className="button-ghost" href="/misje">
             Misje
           </Link>
+          <Link className="button-ghost" href="/briefings">
+            Briefingi
+          </Link>
           <button type="button" className="button-ghost" onClick={handleLogout}>
             Wyloguj
           </button>

@@ -18,6 +18,9 @@ export default function PageNav({ title, subtitle }: { title: string; subtitle: 
         <Link className="button-ghost" href="/misje">
           Misje
         </Link>
+        <Link className="button-ghost" href="/briefings">
+          Briefingi
+        </Link>
       </nav>
     </header>
   );

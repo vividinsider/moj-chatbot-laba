@@ -15,6 +15,12 @@ export function getLlm() {
   return { openrouter: createOpenRouter({ apiKey }), model };
 }
 
+// Briefing powstaje codziennie, więc może używać tańszego modelu.
+export function getBriefingLlm() {
+  const { openrouter, model } = getLlm();
+  return { openrouter, model: process.env.OPENROUTER_BRIEFING_MODEL || model };
+}
+
 // Agent w misjach ma mniej kroków niż w czacie: misja ma skończyć się w minutę.
 export const MISSION_MAX_STEPS = 4;
 // Pojedyncze wywołanie modelu nie może trwać dłużej niż 40 sekund.

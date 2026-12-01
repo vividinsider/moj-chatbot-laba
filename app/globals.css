@@ -854,3 +854,19 @@ button:disabled {
   flex-wrap: wrap;
   margin-top: 16px;
 }
+
+/* Briefingi */
+
+.briefing summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.briefing-content {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
