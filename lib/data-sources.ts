@@ -219,7 +219,13 @@ export async function getNews(topic: string, count = 3) {
   const zrodlo = "Google News RSS";
   try {
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${topic} when:7d`)}&hl=pl&gl=PL&ceid=PL:pl`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    // Kanał bywa chwilowo niedostępny: jedna ponowna próba po 3 sekundach.
+    let response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" }).catch(() => null);
+    if (!response?.ok) {
+      console.warn(`Prasówka: pierwsza próba nieudana (${response ? `HTTP ${response.status}` : "brak odpowiedzi"}), ponawiam.`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const xml = await response.text();
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;

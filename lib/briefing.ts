@@ -7,6 +7,7 @@ import { getBriefingLlm } from "@/lib/llm";
 
 const SUMMARY_RULES = `Piszesz poranny briefing po polsku: 4–5 zdań zwykłym tekstem, bez list i bez linków.
 - Korzystasz wyłącznie z podanych danych. Niczego nie dopowiadasz, nie zmieniasz liczb i dat.
+- Święto podajesz razem z liczbą dni (pole zaIleDni). Mówisz „dziś” tylko wtedy, gdy zaIleDni wynosi 0.
 - Kurs walut ma własną datę: gdy jest inna niż dziś, powiedz z jakiego dnia pochodzi.
 - O wiadomościach wiesz tylko to, co jest w tytule. Nie opisujesz treści artykułów.
 - Gdy jakiegoś źródła brakuje, powiedz to wprost.
@@ -26,7 +27,13 @@ async function collect() {
   const najblizsze = wszystkie.find((holiday) => holiday.data >= dzis);
   const swieto =
     (swieta.ok || swietaZaRok.ok) && najblizsze
-      ? { ok: true as const, zrodlo: "Nager.Date", pobrano: new Date().toISOString(), ...najblizsze }
+      ? {
+          ok: true as const,
+          zrodlo: "Nager.Date",
+          pobrano: new Date().toISOString(),
+          ...najblizsze,
+          zaIleDni: Math.round((Date.parse(najblizsze.data) - Date.parse(dzis)) / 86_400_000),
+        }
       : { ok: false as const, zrodlo: "Nager.Date", blad: "Nie udało się pobrać świąt." };
   return { dzis, pogoda, waluty, prasowka, swieto };
 }
@@ -61,7 +68,10 @@ function dataSection({ dzis, pogoda, waluty, prasowka, swieto }: Data) {
       );
     }
   }
-  if (swieto.ok) lines.push(`Najbliższe święto: ${swieto.nazwa}, ${swieto.data} (${swieto.zrodlo})`);
+  if (swieto.ok) {
+    const kiedy = swieto.zaIleDni === 0 ? "dziś" : `za ${swieto.zaIleDni} dni`;
+    lines.push(`Najbliższe święto: ${swieto.nazwa}, ${swieto.data}, ${kiedy} (${swieto.zrodlo})`);
+  }
   if (prasowka.ok) {
     lines.push(`\nPrasówka: ${BRIEFING.tematPrasowki}`);
     prasowka.wiadomosci.forEach((news, index) => {
@@ -91,7 +101,7 @@ export async function createBriefing(): Promise<{ content: string; status: Brief
     const result = await generateText({
       model: openrouter.chat(model),
       instructions: SUMMARY_RULES,
-      prompt: `Dane na ${data.dzis}:\n${JSON.stringify(data)}\n\nBrakujące źródła: ${missing.join("; ") || "brak"}`,
+      prompt: `Dane na ${data.dzis}:\n${JSON.stringify(data)}${missing.length ? `\n\nBrakujące źródła: ${missing.join("; ")}` : ""}`,
       maxOutputTokens: 2000,
       abortSignal: AbortSignal.timeout(30_000),
     });
