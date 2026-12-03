@@ -1,5 +1,6 @@
 // Wykonanie misji na serwerze. Instrukcje i pola są w lib/mission-catalog.ts.
 // Każda misja kończy się tekstem na ekranie: niczego nie wysyła.
+import { trackUsage } from "@/lib/usage";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import {
@@ -48,6 +49,7 @@ async function structured<T>(schema: z.ZodType<T>, instructions: string, prompt:
     maxOutputTokens,
     abortSignal: AbortSignal.timeout(MISSION_TIMEOUT_MS),
   });
+  trackUsage(result.usage, model);
   const checked = schema.safeParse(result.output);
   if (!checked.success) throw new Error("Wynik modelu jest niezgodny ze schematem.");
   return checked.data;

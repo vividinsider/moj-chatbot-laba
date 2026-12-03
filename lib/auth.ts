@@ -3,6 +3,7 @@
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { isAdmin } from "@/lib/security";
 
 export function supabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -40,7 +41,7 @@ export async function getCurrentUser() {
   return { supabase, user: error ? null : data.user };
 }
 
-export type Viewer = { email: string; name: string; avatarUrl: string | null };
+export type Viewer = { email: string; name: string; avatarUrl: string | null; isAdmin: boolean };
 
 // Imię i avatar: z konta Google (full_name / name, avatar_url / picture) albo z e-maila.
 export function viewerFromUser(user: User): Viewer {
@@ -51,6 +52,7 @@ export function viewerFromUser(user: User): Viewer {
     email,
     name: text(meta.full_name) ?? text(meta.name) ?? email.split("@")[0] ?? "Użytkownik",
     avatarUrl: text(meta.avatar_url) ?? text(meta.picture),
+    isAdmin: isAdmin(user),
   };
 }
 

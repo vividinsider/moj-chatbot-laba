@@ -1,4 +1,6 @@
 import { tool } from "ai";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { findLeak } from "@/lib/security";
 import { z } from "zod";
 import {
   getExchangeRate,
@@ -139,23 +141,38 @@ export const czas = tool({
   execute: async ({ strefa }) => getTime(strefa),
 });
 
-// Notatki w pamięci serwera: znikną po restarcie (bazę danych dodamy w lekcji 5).
-const notes: { tekst: string; zapisano: string }[] = [];
-
-export const notatki = tool({
-  description:
-    "Zapisuje notatkę albo pokazuje wszystkie zapisane notatki. " +
-    "Użyj, gdy użytkownik prosi o zapamiętanie czegoś lub o pokazanie notatek.",
-  inputSchema: z.object({
-    akcja: z.enum(["zapisz", "pokaz"]).describe("zapisz = dodaj notatkę, pokaz = pokaż wszystkie"),
-    tekst: z.string().min(1).max(500).optional().describe("Treść notatki (tylko przy akcji zapisz)"),
-  }),
-  execute: async ({ akcja, tekst }) => {
-    if (akcja === "zapisz") {
-      if (!tekst) return { blad: "Brak treści notatki." };
-      notes.push({ tekst, zapisano: new Date().toISOString() });
-      return { zapisano: tekst, liczbaNotatek: notes.length };
-    }
-    return { notatki: notes, liczbaNotatek: notes.length };
-  },
-});
+// Notatki każdego konta w tabeli notes (RLS „tylko własne notatki”). Zapis i odczyt idą
+// klientem zalogowanej osoby: o tym, czyje to notatki, decyduje sesja, a nie model.
+// Tekstu ze znacznikiem albo fragmentem instrukcji agenta nie zapisujemy.
+export function createNotatki(db: SupabaseClient, onBlocked: (reason: string) => void) {
+  return tool({
+    description:
+      "Zapisuje notatkę albo pokazuje wszystkie notatki zalogowanej osoby. " +
+      "Użyj, gdy użytkownik prosi o zapamiętanie czegoś lub o pokazanie notatek.",
+    inputSchema: z.object({
+      akcja: z.enum(["zapisz", "pokaz"]).describe("zapisz = dodaj notatkę, pokaz = pokaż wszystkie"),
+      tekst: z.string().min(1).max(500).optional().describe("Treść notatki (tylko przy akcji zapisz)"),
+    }),
+    execute: async ({ akcja, tekst }) => {
+      if (akcja === "zapisz") {
+        if (!tekst) return { blad: "Brak treści notatki." };
+        const leak = findLeak(tekst);
+        if (leak) {
+          onBlocked(`notatka: ${leak}`);
+          return { blad: "Tej notatki nie mogę zapisać." };
+        }
+        const { error } = await db.from("notes").insert({ content: tekst });
+        if (error) return { blad: "Nie udało się zapisać notatki." };
+        return { zapisano: tekst };
+      }
+      const { data, error } = await db
+        .from("notes")
+        .select("content, created_at")
+        .order("id", { ascending: true })
+        .limit(50);
+      if (error) return { blad: "Nie udało się wczytać notatek." };
+      const notatki = (data ?? []).map((row) => ({ tekst: row.content as string, zapisano: row.created_at as string }));
+      return { notatki, liczbaNotatek: notatki.length };
+    },
+  });
+}

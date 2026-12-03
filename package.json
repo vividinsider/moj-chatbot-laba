@@ -11,7 +11,9 @@
     "webhook:test": "node scripts/automat.mjs webhook",
     "webhook:test:stan": "node scripts/automat.mjs webhook-stan",
     "webhook:test:bad-secret": "node scripts/automat.mjs webhook-bad-secret",
-    "webhook:test:bad-data": "node scripts/automat.mjs webhook-bad-data"
+    "webhook:test:bad-data": "node scripts/automat.mjs webhook-bad-data",
+    "test:limity": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-limity.ts",
+    "red-team": "node scripts/red-team.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.161",

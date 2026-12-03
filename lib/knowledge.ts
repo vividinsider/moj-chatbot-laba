@@ -1,4 +1,5 @@
 // Baza wiedzy (RAG): dokumenty dzielone na fragmenty z embeddingami w Supabase pgvector.
+import { trackUsage } from "@/lib/usage";
 import { embed, embedMany } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { getSupabase } from "@/lib/supabase";
@@ -60,7 +61,8 @@ async function fillMissingEmbeddings() {
   if (error) throw new Error(`Błąd bazy: ${error.message}`);
   if (!data?.length) return 0;
 
-  const { embeddings } = await embedMany({ model: embeddingModel(), values: data.map((row) => row.content) });
+  const { embeddings, usage } = await embedMany({ model: embeddingModel(), values: data.map((row) => row.content) });
+  trackUsage({ inputTokens: usage.tokens }, process.env.OPENROUTER_EMBEDDING_MODEL);
   for (const [index, row] of data.entries()) {
     const update = await supabase.from("chunks").update({ embedding: embeddings[index] }).eq("id", row.id);
     if (update.error) throw new Error(`Błąd zapisu embeddingu: ${update.error.message}`);
@@ -76,7 +78,9 @@ export async function importDocument(title: string, content: string) {
   // Najpierw embeddingi: jeśli się nie udadzą, niczego nie zapisujemy.
   let embeddings: number[][];
   try {
-    ({ embeddings } = await embedMany({ model: embeddingModel(), values: parts }));
+    const result = await embedMany({ model: embeddingModel(), values: parts });
+    embeddings = result.embeddings;
+    trackUsage({ inputTokens: result.usage.tokens }, process.env.OPENROUTER_EMBEDDING_MODEL);
   } catch (error) {
     console.error("Błąd tworzenia embeddingów:", error);
     throw new Error("Nie udało się utworzyć embeddingów. Sprawdź model OPENROUTER_EMBEDDING_MODEL i spróbuj ponownie.");
@@ -134,7 +138,8 @@ export async function listDocuments(): Promise<KnowledgeDocument[]> {
 }
 
 export async function searchKnowledgeBase(question: string, count = 3) {
-  const { embedding } = await embed({ model: embeddingModel(), value: question });
+  const { embedding, usage } = await embed({ model: embeddingModel(), value: question });
+  trackUsage({ inputTokens: usage.tokens }, process.env.OPENROUTER_EMBEDDING_MODEL);
   const { data, error } = await getSupabase().rpc("match_chunks", {
     query_embedding: embedding,
     match_count: count,

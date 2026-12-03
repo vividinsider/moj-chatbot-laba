@@ -1,4 +1,5 @@
 // Misja „Triage”: każdy mail osobno trafia do modelu i wraca w ustalonych polach.
+import { trackUsage } from "@/lib/usage";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { searchKnowledgeBase, type KnowledgeMatch } from "@/lib/knowledge";
@@ -75,6 +76,7 @@ async function triageOne(email: string): Promise<TriageResult> {
     abortSignal: AbortSignal.timeout(MISSION_TIMEOUT_MS),
   });
 
+  trackUsage(result.usage, model);
   const checked = triageSchema.safeParse(result.output);
   if (!checked.success) throw new Error("Wynik modelu jest niezgodny ze schematem.");
   const wynik = checked.data;

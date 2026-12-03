@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { checkDocument, isAdmin, logSecurityEvent } from "@/lib/security";
+import { guardUsage } from "@/lib/usage";
 import {
   deleteDocument,
   findDocumentByTitle,
@@ -32,12 +34,35 @@ export async function GET() {
   }
 }
 
+// Dodawać i usuwać dokumenty może tylko administrator (ADMIN_EMAILS). Sprawdzamy to na serwerze.
+async function adminOnly() {
+  const { user } = await getCurrentUser();
+  if (!user) return { user: null, response: fail("Sesja wygasła. Zaloguj się ponownie.", 401) };
+  if (!isAdmin(user)) {
+    await logSecurityEvent(user, "brak dostępu", "próba zmiany bazy wiedzy bez uprawnień");
+    return { user: null, response: fail("Brak dostępu: bazę wiedzy zmienia tylko administrator.", 403) };
+  }
+  return { user, response: null };
+}
+
 export async function POST(req: Request) {
-  if (!(await getCurrentUser()).user) return fail("Sesja wygasła. Zaloguj się ponownie.", 401);
+  const { user, response } = await adminOnly();
+  if (!user) return response;
+
+  // Embeddingi to płatna usługa: ten sam limit co rozmowa, przed walidacją.
+  const guard = await guardUsage(user, "baza wiedzy");
+  if (!guard.ok) return guard.response;
 
   const parsed = importSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Nieprawidłowe dane.", 400);
   const { title, content, replace } = parsed.data;
+
+  const check = checkDocument(`${title}
+${content}`);
+  if (!check.ok) {
+    await logSecurityEvent(user, "odrzucony dokument", check.reason);
+    return fail(check.message, 400);
+  }
 
   try {
     const existing = await findDocumentByTitle(title);
@@ -48,7 +73,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = await importDocument(title, content);
+    const result = await guard.run(() => importDocument(title, content));
     // Nowa wersja jest zapisana, więc dopiero teraz usuwamy poprzednią.
     if (existing !== null) await deleteDocument(existing);
 
@@ -60,7 +85,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await getCurrentUser()).user) return fail("Sesja wygasła. Zaloguj się ponownie.", 401);
+  const { user, response } = await adminOnly();
+  if (!user) return response;
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return fail("Nieprawidłowy dokument.", 400);
   try {

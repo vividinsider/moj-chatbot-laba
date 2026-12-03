@@ -139,8 +139,17 @@ function knowledgeMatches(message: UIMessage) {
   return matches;
 }
 
+// Odmowa z serwera przychodzi jako JSON {"error": "..."}: pokazujemy sam komunikat.
+function serverMessage(error: Error) {
+  try {
+    const parsed = JSON.parse(error.message) as { error?: unknown };
+    if (typeof parsed.error === "string") return parsed.error;
+  } catch {}
+  return error.message || "Coś poszło nie tak. Spróbuj ponownie.";
+}
+
 type ChatProps = {
-  viewer: { email: string; name: string; avatarUrl: string | null };
+  viewer: { email: string; name: string; avatarUrl: string | null; isAdmin: boolean };
   initialConversationId: number | null;
   initialMessages: UIMessage[];
 };
@@ -241,9 +250,11 @@ export default function Chat({ viewer, initialConversationId, initialMessages }:
           <Link className="button-ghost" href="/?nowa=1">
             Nowa rozmowa
           </Link>
-          <Link className="button-ghost" href="/upload">
-            Baza wiedzy
-          </Link>
+          {viewer.isAdmin && (
+            <Link className="button-ghost" href="/upload">
+              Baza wiedzy
+            </Link>
+          )}
           <Link className="button-ghost" href="/history">
             Historia
           </Link>
@@ -259,6 +270,11 @@ export default function Chat({ viewer, initialConversationId, initialMessages }:
           <Link className="button-ghost" href="/misje">
             Misje
           </Link>
+          {viewer.isAdmin && (
+            <Link className="button-ghost" href="/admin/security">
+              Bezpieczeństwo
+            </Link>
+          )}
           <Link className="button-ghost" href="/briefings">
             Briefingi
           </Link>
@@ -368,7 +384,7 @@ export default function Chat({ viewer, initialConversationId, initialMessages }:
           );
         })}
         {isBusy && <p className="status typing">Agent pisze…</p>}
-        {error && <p className="error">{error.message}</p>}
+        {error && <p className="error">{serverMessage(error)}</p>}
       </section>
 
       <div className="composer-area">

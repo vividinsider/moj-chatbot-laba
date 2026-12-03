@@ -9,6 +9,7 @@ type DashboardData = {
   miejsce: { nazwa: string; kraj: string };
   karty: { pogoda: Card; waluty: Card; swieta: Card; wikipedia: Card; czas: Card };
   podsumowanie: string | null;
+  limit?: string | null;
 };
 
 function inDays(days: number) {
@@ -167,7 +168,9 @@ export default function Dashboard() {
 
           <section className="summary">
             <h2>Podsumowanie agenta</h2>
-            <p>{data.podsumowanie ?? "Nie udało się przygotować podsumowania."}</p>
+            <p className={data.limit ? "error" : undefined}>
+              {data.limit ?? data.podsumowanie ?? "Nie udało się przygotować podsumowania."}
+            </p>
           </section>
         </>
       )}

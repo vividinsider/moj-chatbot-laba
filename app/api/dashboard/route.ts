@@ -1,7 +1,10 @@
+import { trackUsage } from "@/lib/usage";
 import { generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
+import type { User } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { guardUsage } from "@/lib/usage";
 import {
   findPlace,
   getCountryCurrency,
@@ -60,6 +63,7 @@ async function summarize(cards: Record<string, unknown>) {
       // Model może zużyć część limitu na rozumowanie, więc zostawiamy zapas.
       maxOutputTokens: 2000,
     });
+    trackUsage(result.usage, model);
     return result.text;
   } catch (error) {
     console.error("Błąd podsumowania dashboardu:", error);
@@ -67,8 +71,20 @@ async function summarize(cards: Record<string, unknown>) {
   }
 }
 
+// Dane z darmowych źródeł są bez limitu. Limit dotyczy tylko podsumowania od modelu:
+// po jego przekroczeniu w miejscu podsumowania pojawia się komunikat.
+async function summaryWithLimit(user: User, cards: Record<string, unknown>) {
+  const guard = await guardUsage(user, "dashboard");
+  if (!guard.ok) {
+    const { error } = (await guard.response.json()) as { error: string };
+    return { podsumowanie: null, limit: error };
+  }
+  return { podsumowanie: await guard.run(() => summarize(cards)), limit: null };
+}
+
 export async function POST(req: Request) {
-  if (!(await getCurrentUser()).user) {
+  const { user } = await getCurrentUser();
+  if (!user) {
     return fail("Sesja wygasła. Zaloguj się ponownie.", 401);
   }
 
@@ -103,6 +119,6 @@ export async function POST(req: Request) {
   return Response.json({
     miejsce: place.miejsce,
     karty: cards,
-    podsumowanie: await summarize({ miasto: `${nazwa}, ${place.miejsce.kraj}`, data, ...cards }),
+    ...(await summaryWithLimit(user, { miasto: `${nazwa}, ${place.miejsce.kraj}`, data, ...cards })),
   });
 }

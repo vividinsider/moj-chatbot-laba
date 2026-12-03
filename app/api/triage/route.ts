@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { guardUsage } from "@/lib/usage";
 import {
   countPriorities,
   MAX_EMAIL_LENGTH,
@@ -20,6 +21,9 @@ export async function POST(req: Request) {
   const { user } = await getCurrentUser();
   if (!user) return fail("Sesja wygasła. Zaloguj się ponownie.", 401);
 
+  const guard = await guardUsage(user, "triage");
+  if (!guard.ok) return guard.response;
+
   const body = await req.json().catch(() => null);
   const text = typeof body?.text === "string" ? body.text : "";
   const emails = splitEmails(text);
@@ -33,7 +37,7 @@ export async function POST(req: Request) {
     return fail(`Mail nr ${tooLong + 1} jest za długi (najwyżej ${MAX_EMAIL_LENGTH} znaków).`, 400);
   }
 
-  const cards = await triageEmails(emails);
+  const cards = await guard.run(() => triageEmails(emails));
   return Response.json({
     cards: sortCards(cards),
     summary: countPriorities(cards),

@@ -1,4 +1,5 @@
 // Wspólne elementy misji i triage: model, wyszukiwanie w internecie, źródła i błędy.
+import { trackUsage } from "@/lib/usage";
 import { generateText, isStepCount, NoObjectGeneratedError } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
@@ -53,6 +54,7 @@ async function researchWithPlugin(prompt: string) {
     maxOutputTokens: 6000,
     abortSignal: AbortSignal.timeout(MISSION_TIMEOUT_MS),
   });
+  trackUsage(result.usage, model);
   return { notes: result.text.trim(), sources: result.sources };
 }
 
@@ -67,6 +69,7 @@ async function researchWithTool(prompt: string) {
     maxOutputTokens: 6000,
     abortSignal: AbortSignal.timeout(MISSION_TIMEOUT_MS),
   });
+  trackUsage(result.usage, model);
   return { notes: result.text.trim(), sources: result.sources };
 }
 
